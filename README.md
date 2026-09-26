@@ -32,7 +32,7 @@ Current capabilities:
 - **Academic-publication integrity gate:** requires documented plagiarism and attribution, overlap, research-integrity, citation, authorship and AI disclosure, rights, ethics, confidentiality, harmful-content, and destination-policy checks for public-release text.
 - **Scientific virtues grounding:** incorporates Pennock-style scientific virtues as operational constraints on agent behavior.
 - **Rust substrate checker:** verifies that the core policy files required by the framework are present.
-- **Offline publication CLI:** initializes review records, checks artifact/policy bindings, preserves deny and hard-gate decisions, imports or generates similarity candidates, and applies destination requirements. A passing record permits the next review stage; it does not grant publication permission.
+- **Offline publication CLI:** initializes review records, checks artifact/policy bindings, preserves deny and hard-gate decisions, imports or generates similarity candidates, verifies PDF text companions through Poppler, and applies destination requirements. A passing record permits the next review stage; it does not grant publication permission.
 
 ## Use Cases
 

@@ -22,6 +22,8 @@ pub struct EvaluationReport {
     pub report_version: String,
     pub artifact_sha256: String,
     pub artifact_text_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdf_text_extraction: Option<super::artifact::PdfTextExtraction>,
     pub policy_id: String,
     pub policy_sha256: String,
     pub tool_version: String,
@@ -88,7 +90,15 @@ pub fn evaluate(
     }
     if artifact.text_sha256.is_none() {
         findings.push(simple("publication.artifact.extracted_text_required",
-            "non-text artifacts require a separately reviewed text extraction; this checker cannot clear them", "artifact"));
+            "provide --extracted-text for a PDF and bind its reviewed text hash; other non-text formats remain unsupported", "artifact"));
+    } else if artifact.kind == super::artifact::ArtifactKind::Pdf
+        && record.artifact_text_sha256.is_none()
+    {
+        findings.push(simple(
+            "publication.artifact.reviewed_text_hash_required",
+            "PDF review must bind the verified extraction in artifact_text_sha256",
+            "artifact",
+        ));
     } else if record.artifact_text_sha256.as_ref().is_some_and(|hash| {
         !hash.eq_ignore_ascii_case(artifact.text_sha256.as_deref().unwrap_or(""))
     }) {
@@ -163,6 +173,7 @@ pub fn evaluate(
         .flat_map(|f| f.required_actions.clone())
         .collect();
     EvaluationReport {
+        pdf_text_extraction: artifact.pdf_text_extraction.clone(),
         report_version: "claimwright.publication_report.v1".into(),
         artifact_sha256: artifact.sha256.clone(),
         artifact_text_sha256: artifact.text_sha256.clone(),

@@ -16,6 +16,7 @@ pub fn init_review(args: &[String]) -> Result<String, String> {
             "--release-scope",
             "--output",
             "--similarity-report",
+            "--extracted-text",
         ],
         &["--force"],
     )?;
@@ -23,6 +24,7 @@ pub fn init_review(args: &[String]) -> Result<String, String> {
     let mut scope = None;
     let mut output = None;
     let mut similarity_reports: Vec<String> = Vec::new();
+    let mut extracted_text = None;
     let mut force = false;
     let mut i = 3;
     while i < args.len() {
@@ -45,6 +47,10 @@ pub fn init_review(args: &[String]) -> Result<String, String> {
                     similarity_reports.push(path.clone());
                 }
             }
+            "--extracted-text" => {
+                i += 1;
+                extracted_text = args.get(i).map(PathBuf::from);
+            }
             "--force" => force = true,
             other => return Err(format!("unknown option: {other}")),
         }
@@ -61,7 +67,7 @@ pub fn init_review(args: &[String]) -> Result<String, String> {
             out.display()
         ));
     }
-    let info = artifact::inspect(&artifact)?;
+    let info = artifact::inspect(&artifact, extracted_text.as_deref())?;
     let policy_path = Path::new("policies/academic_publication.yaml");
     let policy = fs::read(policy_path).map_err(|e| format!("cannot read policy: {e}"))?;
     let checks = REQUIRED_CHECK_IDS
@@ -150,6 +156,7 @@ pub fn check_review(args: &[String]) -> Result<(String, i32), String> {
             "--output",
             "--similarity-report",
             "--destination-policy",
+            "--extracted-text",
         ],
         &[],
     )?;
@@ -159,6 +166,7 @@ pub fn check_review(args: &[String]) -> Result<(String, i32), String> {
     let mut output = None;
     let mut similarity_reports: Vec<String> = Vec::new();
     let mut destination_policy = None;
+    let mut extracted_text = None;
     let mut i = 3;
     while i < args.len() {
         match args[i].as_str() {
@@ -188,6 +196,10 @@ pub fn check_review(args: &[String]) -> Result<(String, i32), String> {
                 i += 1;
                 destination_policy = args.get(i).cloned();
             }
+            "--extracted-text" => {
+                i += 1;
+                extracted_text = args.get(i).map(PathBuf::from);
+            }
             x => return Err(format!("unknown option: {x}")),
         }
         i += 1;
@@ -197,7 +209,7 @@ pub fn check_review(args: &[String]) -> Result<(String, i32), String> {
     }
     let ap = artifact_path.ok_or("--artifact is required")?;
     let rp = review_path.ok_or("--review is required")?;
-    let info = artifact::inspect(Path::new(&ap))?;
+    let info = artifact::inspect(Path::new(&ap), extracted_text.as_deref())?;
     let review = fs::read_to_string(&rp).map_err(|e| format!("cannot read review: {e}"))?;
     let policy = fs::read("policies/academic_publication.yaml")
         .map_err(|e| format!("cannot read policy: {e}"))?;
@@ -289,9 +301,15 @@ pub fn error_exit_code(message: &str) -> i32 {
     if message.starts_with("cannot read")
         || message.starts_with("cannot write")
         || message.starts_with("cannot create")
+        || message.starts_with("cannot run")
     {
         3
-    } else if message.starts_with("publication.similarity.") {
+    } else if message.starts_with("publication.similarity.")
+        || message.starts_with("publication.artifact.pdf_extraction_failed")
+        || message.starts_with("publication.artifact.extraction_mismatch")
+        || message.starts_with("publication.artifact.invalid_extracted_text")
+        || message.starts_with("publication.artifact.empty_extracted_text")
+    {
         1
     } else {
         2
