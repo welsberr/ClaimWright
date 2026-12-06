@@ -20,7 +20,11 @@ ClaimWright is designed to reduce that burden without lowering standards. It giv
 
 ClaimWright combines a human-readable memorandum of understanding with machine-readable policy files and a small executable checker.
 
-Current capabilities:
+The policies and role cards describe intended practice. The CLI implements
+only the checks described below; it does not automatically carry out the full
+research workflow.
+
+Current materials and capabilities:
 
 - **Collaboration MOU:** defines the working agreement between human researchers and AI assistants.
 - **Claim lifecycle:** names claim states such as exploratory, supported, contested, stale, contradicted, public-safe, and private-only.
@@ -29,9 +33,9 @@ Current capabilities:
 - **Agent role cards:** defines responsibilities for claim auditing, adversarial review, citation review, synthesis mapping, knowledge-base maintenance, and publication gating.
 - **Pre-action and post-action checks:** helps agents evaluate reversibility, evidence standards, public/private boundaries, capacity cost, assumptions, unresolved risks, and broader knowledge-base effects.
 - **Citation review pattern:** keeps accepted, rejected, and unresolved citation candidates reviewable instead of silently discarding costly retrieval work.
-- **Academic-publication integrity gate:** requires documented plagiarism and attribution, overlap, research-integrity, citation, authorship and AI disclosure, rights, ethics, confidentiality, harmful-content, and destination-policy checks for public-release text.
+- **Academic-publication integrity policy:** specifies reviews for attribution, overlap, research integrity, citations, disclosure, rights, ethics, confidentiality, harmful content, and destination policy. The publication CLI checks the supplied review record; it cannot determine whether those reviews were actually performed or their evidence is adequate.
 - **Scientific virtues grounding:** incorporates Pennock-style scientific virtues as operational constraints on agent behavior.
-- **Rust substrate checker:** verifies that the core policy files required by the framework are present.
+- **Rust substrate checker:** checks required files and markers and validates selected decision-challenge fixtures. It is not a general-purpose validator for arbitrary challenge records.
 - **Offline publication CLI:** initializes review records, checks artifact/policy bindings, preserves deny and hard-gate decisions, imports or generates similarity candidates, verifies PDF text companions through Poppler, and applies destination requirements. A passing record permits the next review stage; it does not grant publication permission.
 
 ## Use Cases
@@ -42,9 +46,9 @@ Good first use cases:
 
 - **Private claim to public artifact:** move a speculative or working claim through evidence review, adversarial challenge, citation review, and final human publication approval.
 - **Citation-heavy research:** preserve why sources were accepted, rejected, or left unresolved, especially when relevance is not obvious from metadata alone.
-- **Scientific or technical publishing:** prevent public claims from relying on stale, contradicted, unsupported, or private-only material.
+- **Scientific or technical publishing:** help reviewers identify stale, contradicted, unsupported, or private-only material before release.
 - **AI-assisted literature synthesis:** require cross-field syntheses to show how knowledge from one domain does useful work in another.
-- **Research memory maintenance:** mark related claims stale when new evidence appears and open follow-up tasks instead of silently letting weak premises propagate.
+- **Research memory maintenance:** guide a reviewer to mark affected claims stale and open follow-up tasks. An automated stale-claim scanner is planned.
 - **Agent workflow design:** give agents explicit roles, authority limits, review states, and escalation rules.
 - **Responsible conduct training:** connect AI-assisted research practice to scientific virtues, provenance fairness, and evidence-based revision.
 
@@ -86,16 +90,24 @@ ClaimWright check passed: policy substrate is present.
 To try the executable publication gate from the repository root:
 
 ```sh
+review_dir=$(mktemp -d)
 cargo run --manifest-path tools/claimwright/Cargo.toml -- publication init-review \
   --artifact fixtures/publication/passing-artifact.txt \
-  --release-scope "Local demonstration" --output /tmp/claimwright-demo-review.json
+  --release-scope "Local demonstration" --output "$review_dir/review.json"
 cargo run --manifest-path tools/claimwright/Cargo.toml -- publication check \
   --artifact fixtures/publication/passing-artifact.txt \
-  --review /tmp/claimwright-demo-review.json --format json
+  --review "$review_dir/review.json" --format json
 ```
 
 The new review intentionally returns exit **1**, with unresolved review findings.
-It must not be edited to `pass` without the underlying review. See
+It must not be edited to `pass` without the underlying review. The checker
+rejects its `pending integrity review` evidence marker and, unless the check is
+documented as not applicable, its `not yet performed` similarity method in a
+passing record. It still
+accepts caller-supplied metadata and cannot generally recognize placeholder
+evidence or prove that a reviewer performed the claimed work. A `pass` or an
+`approval_state` of `approved` in its report is not final publication approval.
+See
 [publication gate consumers](docs/publication-gate-consumers.md) for commands,
 supported inputs, exit statuses, and the validation boundary.
 
@@ -107,7 +119,7 @@ Start with the full path from private claim to public-safe artifact:
 sed -n '1,220p' examples/full-path-public-safe-artifact/README.md
 ```
 
-That workflow exercises the core ClaimWright loop:
+That document describes a manual workflow; it does not execute the full loop:
 
 1. capture a private claim;
 2. assign a claim state;
@@ -136,7 +148,8 @@ That workflow exercises the core ClaimWright loop:
 
 ## Enforcement Default
 
-ClaimWright defaults to a mixed enforcement model:
+ClaimWright's policy specifies a mixed enforcement model; the current CLI does
+not enforce every part of it:
 
 - advisory for private exploratory work;
 - soft gates for costly, long-running, durable, or capacity-threatening work;
@@ -173,10 +186,10 @@ Implemented now:
 - pre-action and post-action checks;
 - draft schemas;
 - source grounding notes;
-- minimal Rust substrate checker;
+- Rust substrate and selected decision-challenge fixture checks;
 - executable publication review, artifact/policy binding and similarity-candidate checks;
 - versioned destination profiles and consumer fixtures;
-- first public-safe artifact workflow.
+- a documented, manual public-safe artifact workflow.
 
 Planned next:
 

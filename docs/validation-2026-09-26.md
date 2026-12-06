@@ -1,5 +1,9 @@
 # Publication gate validation — 26 September 2026
 
+This is the historical record for the revision tested on that date. It does
+not describe the later PDF text-extraction work or the current test count; see
+the [current validation note](validation-2026-12-05.md).
+
 Release preparation found and corrected decision downgrading, incomplete
 destination binding, ignored similarity imports at initialization, unknown
 similarity classifications passing the gate, malformed option handling, incorrect

@@ -3,6 +3,12 @@
 Date: 2026-07-29
 Status: companion implementation plan
 
+The dated IF status entries below describe the slices recorded on 2026-07-29,
+not a current deployment audit. This repository contains policy content and
+fixtures; they do not by themselves enforce GroundRecall permissions. Consult
+the current GroundRecall code and tests before relying on a specific adapter or
+enforcement surface.
+
 The canonical cross-repository implementation plan is GroundRecall's
 `docs/institutional-federation-implementation-roadmap.md`. This file records the
 parts owned by ClaimWright so that its policy work can be implemented and

@@ -99,15 +99,20 @@ pub fn generate(
     if ngram == 0 || !threshold.is_finite() || !(0.0..=1.0).contains(&threshold) {
         return Err("invalid similarity parameters".into());
     }
+    // Scan and hash the same snapshot; a second read could bind the report to
+    // different bytes if the input changes while the corpus is being scanned.
+    let bytes = std::fs::read(artifact).map_err(|e| format!("cannot read artifact text: {e}"))?;
     let text =
-        std::fs::read_to_string(artifact).map_err(|e| format!("cannot read artifact text: {e}"))?;
-    let words: Vec<String> = normalize(&text)
+        std::str::from_utf8(&bytes).map_err(|e| format!("cannot read artifact text: {e}"))?;
+    let words: Vec<String> = normalize(text)
         .split_whitespace()
         .map(str::to_string)
         .collect();
     let mut candidates = Vec::new();
     for entry in std::fs::read_dir(corpus).map_err(|e| format!("cannot read corpus: {e}"))? {
-        let p = entry.map_err(|e| e.to_string())?.path();
+        let p = entry
+            .map_err(|e| format!("cannot read corpus entry: {e}"))?
+            .path();
         if !p.is_file() {
             continue;
         }
@@ -165,7 +170,6 @@ pub fn generate(
             }
         }
     }
-    let bytes = std::fs::read(artifact).map_err(|e| e.to_string())?;
     let report = SimilarityReport {
         schema_version: "claimwright.similarity_candidate_report.v1".into(),
         artifact_sha256: super::hash::sha256_hex(&bytes),
@@ -177,14 +181,11 @@ pub fn generate(
         ],
         candidates,
     };
-    std::fs::write(
-        output,
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
-        ),
-    )
-    .map_err(|e| format!("cannot write report: {e}"))?;
+    let body = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+    );
+    super::output::write_new(output, body.as_bytes(), "report")?;
     Ok(())
 }
 fn normalize(input: &str) -> String {

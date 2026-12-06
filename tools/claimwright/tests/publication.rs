@@ -75,6 +75,51 @@ fn pass_and_deny_remain_distinct() {
 }
 
 #[test]
+fn initialized_pending_markers_cannot_be_misrepresented_as_completed_review() {
+    let mut f = Fixture::new();
+    let evidence = f.review["checks"][0]["evidence"].clone();
+    f.review["checks"][0]["evidence"] = json!([" pending integrity review "]);
+    let out = f.check(&[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(report(&out)["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|x| x["reason_code"] == "publication.review.pending_template_evidence"));
+    f.review["checks"][0]["evidence"] = evidence;
+    let method = f.review["similarity_review"]["method"].clone();
+    f.review["similarity_review"]["method"] = json!(" NOT YET PERFORMED ");
+    let out = f.check(&[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(report(&out)["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|x| x["reason_code"] == "publication.similarity.pending_template_review"));
+    f.review["similarity_review"]["method"] = method;
+    assert_eq!(f.check(&[]).status.code(), Some(0));
+    f.review["decision"] = json!("deny");
+    f.review["checks"][0]["evidence"] = json!(["pending integrity review"]);
+    let denied = f.check(&[]);
+    assert_eq!(denied.status.code(), Some(1));
+    assert_eq!(report(&denied)["overall_decision"], "deny");
+}
+
+#[test]
+fn pending_final_publication_approval_is_distinct_from_integrity_review() {
+    let mut f = Fixture::new();
+    f.review["checks"][0]["limitations"] = json!(["No publication decision has been made."]);
+    f.review["checks"][0]["corrective_actions"] = json!(["Complete human review before release."]);
+    f.review["similarity_review"]["corpus_limitations"] =
+        json!(["Similarity review is required before public release."]);
+    assert_eq!(f.check(&[]).status.code(), Some(0));
+    f.review["checks"][1]["status"] = json!("documented_not_applicable");
+    f.review["checks"][1]["rationale"] = json!("Fixture-documented exception.");
+    f.review["similarity_review"]["method"] = json!("not yet performed");
+    assert_eq!(f.check(&[]).status.code(), Some(0));
+}
+
+#[test]
 fn initialized_review_is_gated_and_not_overwritten() {
     let f = Fixture::new();
     let path = f.root.join("initialized.json");
@@ -102,6 +147,156 @@ fn initialized_review_is_gated_and_not_overwritten() {
     ]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(report(&out)["overall_decision"], "hard_gate");
+}
+
+#[test]
+fn report_outputs_never_replace_existing_files_or_inputs() {
+    let f = Fixture::new();
+    let artifact = f.root.join("artifact.txt");
+    let original = fs::read(f.repo.join("fixtures/publication/passing-artifact.txt")).unwrap();
+    fs::write(&artifact, &original).unwrap();
+    let review = f.root.join("review.json");
+    fs::write(&review, f.review.to_string()).unwrap();
+    let output = f.root.join("report.json");
+    fs::write(&output, b"existing report").unwrap();
+    for target in [&artifact, &review, &output] {
+        let before = fs::read(target).unwrap();
+        let out = f.run(&[
+            "publication",
+            "check",
+            "--artifact",
+            artifact.to_str().unwrap(),
+            "--review",
+            review.to_str().unwrap(),
+            "--output",
+            target.to_str().unwrap(),
+        ]);
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(String::from_utf8_lossy(&out.stderr).contains("refusing to overwrite"));
+        assert_eq!(fs::read(target).unwrap(), before);
+    }
+    let corpus = f.root.join("corpus");
+    fs::create_dir(&corpus).unwrap();
+    fs::write(corpus.join("source.txt"), b"some synthetic comparison text").unwrap();
+    let out = f.run(&[
+        "publication",
+        "similarity",
+        "generate",
+        "--artifact",
+        artifact.to_str().unwrap(),
+        "--comparison-corpus",
+        corpus.to_str().unwrap(),
+        "--output",
+        artifact.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(fs::read(&artifact).unwrap(), original);
+    let fresh = f.root.join("new-report.json");
+    assert_eq!(
+        f.check(&["--output", fresh.to_str().unwrap()])
+            .status
+            .code(),
+        Some(0)
+    );
+    assert!(fresh.is_file());
+}
+
+#[test]
+fn force_initialization_may_replace_a_review_but_not_the_artifact() {
+    let f = Fixture::new();
+    let artifact = f.root.join("artifact.txt");
+    let original = fs::read(f.repo.join("fixtures/publication/passing-artifact.txt")).unwrap();
+    fs::write(&artifact, &original).unwrap();
+    let out = f.run(&[
+        "publication",
+        "init-review",
+        "--artifact",
+        artifact.to_str().unwrap(),
+        "--release-scope",
+        "fixture",
+        "--output",
+        artifact.to_str().unwrap(),
+        "--force",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(fs::read(&artifact).unwrap(), original);
+    let similarity = f.root.join("similarity.json");
+    let original_similarity =
+        fs::read(f.repo.join("fixtures/publication/similarity-pass.json")).unwrap();
+    fs::write(&similarity, &original_similarity).unwrap();
+    let out = f.run(&[
+        "publication",
+        "init-review",
+        "--artifact",
+        artifact.to_str().unwrap(),
+        "--release-scope",
+        "fixture",
+        "--similarity-report",
+        similarity.to_str().unwrap(),
+        "--output",
+        similarity.to_str().unwrap(),
+        "--force",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(fs::read(&similarity).unwrap(), original_similarity);
+    #[cfg(unix)]
+    {
+        let alias = f.root.join("artifact-hardlink");
+        fs::hard_link(&artifact, &alias).unwrap();
+        let out = f.run(&[
+            "publication",
+            "init-review",
+            "--artifact",
+            artifact.to_str().unwrap(),
+            "--release-scope",
+            "fixture",
+            "--output",
+            alias.to_str().unwrap(),
+            "--force",
+        ]);
+        assert_eq!(out.status.code(), Some(2));
+        assert_eq!(fs::read(&artifact).unwrap(), original);
+        let link = f.root.join("artifact-link");
+        std::os::unix::fs::symlink(&artifact, &link).unwrap();
+        let out = f.run(&[
+            "publication",
+            "init-review",
+            "--artifact",
+            artifact.to_str().unwrap(),
+            "--release-scope",
+            "fixture",
+            "--output",
+            link.to_str().unwrap(),
+            "--force",
+        ]);
+        assert_eq!(out.status.code(), Some(2));
+        assert_eq!(fs::read(&artifact).unwrap(), original);
+    }
+    let review = f.root.join("initialized.json");
+    fs::write(&review, "old review").unwrap();
+    let out = f.run(&[
+        "publication",
+        "init-review",
+        "--artifact",
+        artifact.to_str().unwrap(),
+        "--release-scope",
+        "fixture",
+        "--output",
+        review.to_str().unwrap(),
+        "--force",
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let new_review: Value = serde_json::from_slice(&fs::read(review).unwrap()).unwrap();
+    assert_eq!(new_review["decision"], "hard_gate");
 }
 
 #[test]
@@ -390,7 +585,12 @@ fn approve_fixture(f: &mut Fixture) {
     f.review["human_reviewer"] = json!("synthetic-test-reviewer");
     for check in f.review["checks"].as_array_mut().unwrap() {
         check["status"] = json!("pass");
+        check["evidence"] = json!(["Synthetic PDF fixture evidence"]);
+        check["limitations"] = json!(["Fixture only; no real publication reviewed."]);
+        check["corrective_actions"] = json!([]);
     }
+    f.review["similarity_review"]["method"] = json!("Synthetic PDF fixture review");
+    f.review["similarity_review"]["corpus_limitations"] = json!(["Fixture only."]);
 }
 
 fn check_pdf(f: &Fixture, pdf: &std::path::Path, text: &std::path::Path, extra: &[&str]) -> Output {

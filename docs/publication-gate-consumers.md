@@ -5,7 +5,10 @@ GroundRecall, CiteGeist, and accountable publication workflows. Consumers may
 store and display findings, route unresolved work for human review, and retain
 the report with the release record.
 
-The `decision` is not a permission grant. In particular, consumers must never
+The `decision` is not a permission grant. The report sets `approval_state` to
+`approved` when its supplied review evaluates to `pass`; this field does not
+authenticate the reviewer or constitute final publication approval. In
+particular, consumers must never
 convert `hard_gate` to `allow`, infer originality from a similarity score, or
 treat a finding as a misconduct adjudication. A separate human publication
 approval remains required after an integrity `pass`.
@@ -16,8 +19,10 @@ future `claimwright.publication_gate` MCP response shape. It is a fixture only;
 no MCP server or network adapter is implemented by this roadmap.
 
 CI should propagate ClaimWright exit status unchanged: 0 permits the next
-review stage, while 1 (hard gate/deny), 2 (invalid input), and 3 (I/O failure)
-stop the workflow.
+review stage; 1 indicates a hard gate, denial, or certain rejected similarity/PDF
+inputs; 2 indicates other invalid input or arguments; and 3 indicates an I/O
+failure. Some rejected inputs produce an error on stderr before any JSON
+report is rendered. All nonzero results stop the workflow.
 
 ## Running and validating the gate
 
@@ -42,6 +47,27 @@ matches keep the gate closed. Exact-match locations use zero-based token ranges;
 near-match locations are document-level discovery hints. Unreadable corpus files
 fail the scan instead of silently disappearing from its coverage.
 
+The CLI only tests selected fields and declared dispositions. It does not
+determine whether nonempty evidence is meaningful, whether a similarity review
+was actually performed, or whether a reviewer has authority. A prior synthetic
+passing fixture containing `pending integrity review` evidence and a
+`not yet performed` similarity method was accepted. The fixture has been
+corrected, and the evaluator now hard-gates those specific evidence and method
+markers in a completed review. A documented not-applicable similarity check may
+retain the method marker. The evaluator cannot reliably detect other
+placeholders or verify substantive review; do not use its `pass` as evidence
+that substantive review occurred.
+
+Choose new output paths distinct from artifact, review, and corpus files.
+`publication check --output` and `publication similarity generate --output`
+refuse existing destinations. `init-review` also refuses an existing path
+unless `--force` is supplied; the override refuses a symlink output and an
+existing file that aliases a known input. On Unix, this includes hard links.
+These protections are not a complete filesystem security boundary: file
+contents are not written atomically, file modes follow the process environment,
+and the force path is not protected against all concurrent filesystem changes.
+Protect confidential files accordingly.
+
 Destination profiles use a strict, flat `key: value` format, with full-line
 comments allowed. This is not a general YAML parser. Example:
 
@@ -62,9 +88,12 @@ can add findings but cannot weaken an existing denial or core-policy gate.
 The checker validates declared evidence and review metadata; it does not
 authenticate a human signature, independently inspect every cited source, prove
 originality, or determine whether a disclosure is substantively adequate.
-Destination evidence checks are presence checks, not editorial judgments.
-UTF-8 text is hash-bound as supplied (including HTML markup). PDFs can verify a reviewed text companion through the explicit extraction
-workflow below. Other non-text artifacts remain gated. Review timestamps support calendar dates and UTC offsets, with
+Destination evidence checks are presence or simple string checks, not editorial
+judgments. The code performs hand-written shape and semantic validation; it
+does not execute the JSON Schema files as a general schema validator. UTF-8
+text is hash-bound as supplied (including HTML markup). PDFs can verify a
+reviewed text companion through the explicit extraction workflow below. Other
+non-text artifacts remain gated. Review timestamps support calendar dates and UTC offsets, with
 whole-second future checks; leap-second notation is rejected.
 
 Regression tests cover initialization, overwrite protection, pass/deny retention,

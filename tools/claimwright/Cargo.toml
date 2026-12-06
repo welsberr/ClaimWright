@@ -2,7 +2,7 @@
 name = "claimwright"
 version = "0.1.0"
 edition = "2021"
-description = "Minimal policy substrate checker for ClaimWright"
+description = "ClaimWright policy-substrate checker and offline publication-review CLI"
 license = "Apache-2.0"
 
 [dependencies]

@@ -1,5 +1,27 @@
 # ClaimWright Roadmap
 
+## Current Implementation and Priorities
+
+The Rust CLI implements a substrate check and an offline publication-record
+evaluator, including local similarity-candidate generation and PDF text
+comparison in this checkout. It validates supplied record fields and bindings;
+it does not establish that evidence is substantive, authenticate review, or
+grant permission to publish. See [publication gate consumers](../docs/publication-gate-consumers.md)
+for the supported commands and limits. The publication work packages are
+partially implemented, not uniformly complete; the
+[implementation plan](ACADEMIC_PUBLICATION_INTEGRITY_IMPLEMENTATION.md)
+separates existing behavior from remaining work.
+
+Priority follow-up is to address misleading or incomplete review evidence,
+further harden output handling, and validate the gate against independently
+reviewed artifacts. A synthetic fixture with `pending integrity review` evidence
+and `not yet performed` as the similarity method formerly passed. The checker
+now rejects those specific initialization markers in completed reviews and protects
+existing output paths by default, but other placeholder evidence can still
+satisfy the nonempty evidence check. The CLI's `approval_state` reflects its
+evaluation of the supplied record, not an authenticated human release decision.
+Rejecting a few placeholder phrases does not verify review quality.
+
 ## Top Priority: Policy Plugin Compatibility
 
 ClaimWright should be usable as one policy framework among many for governed
@@ -49,16 +71,19 @@ cross-repository work-package authority is GroundRecall's
 
 ## Bounded Decision Challenge
 
-The proposed cross-repository meta-review rule is specified in
+The cross-repository meta-review rule and remaining work are specified in
 [`BOUNDED_DECISION_CHALLENGE.md`](BOUNDED_DECISION_CHALLENGE.md). ClaimWright
 owns the portable trigger, review-level, stop-reason, and artifact policy;
 GroundRecall retains authority over its generic policy-plugin interface; and
 each consuming repository owns which domain actions are substantial.
 
-The implementation is intentionally bounded: one pass per decision version,
+The policy is intentionally bounded: one pass per decision version,
 at most three plausible decision-changing failure modes, explicit evidence and
 cost budgets, no recursive challenge of the challenge, and no inference that a
-completed review grants permission or proves correctness.
+completed review grants permission or proves correctness. This repository has
+the schema, policy, fixture checks, and a conformance fixture. It does not yet
+offer a general CLI planner or validator for arbitrary challenge records, and
+those policy bounds are not automatically enforced across every consumer.
 
 ## Implemented In This Draft
 
@@ -78,32 +103,33 @@ completed review grants permission or proves correctness.
 - Initial agent role cards.
 - Draft claim and citation schemas.
 - Pennock scientific virtues source note.
-- Minimal Rust policy-substrate checker.
+- Rust policy-substrate and selected decision-challenge fixture checks.
 - Public-safe artifact workflow example.
 - Academic-publication integrity policy, review-record schema, and
   implementation plan. See
   [`ACADEMIC_PUBLICATION_INTEGRITY_IMPLEMENTATION.md`](ACADEMIC_PUBLICATION_INTEGRITY_IMPLEMENTATION.md).
 - Bounded decision-challenge schema, policy vocabulary, golden fixtures, and
-  semantic checker (DC0/DC1). See
+  semantic checks of selected fixtures (DC0 and part of DC1). See
   [`BOUNDED_DECISION_CHALLENGE.md`](BOUNDED_DECISION_CHALLENGE.md).
 
 ## Near-Term Capability
 
 - Add deeper source notes for VERITIES and scientific-virtues RCR training modules.
 - Add structured records for negative results and cross-disciplinary bridges.
-- Add schema validation beyond presence checks.
-- Implement the executable academic-publication integrity gate in the work
-  packages defined by
+- Expand schema validation beyond the current hand-written record checks and
+  decision-challenge fixture checks.
+- Harden and extend the executable academic-publication integrity gate using
+  the remaining work in
   [`ACADEMIC_PUBLICATION_INTEGRITY_IMPLEMENTATION.md`](ACADEMIC_PUBLICATION_INTEGRITY_IMPLEMENTATION.md).
 - Add branch-comparison templates.
 - Add stale-claim scanner interfaces for repositories and note stores.
 - Add citation-library integration points for CiteGeist.
-- Add a Model Context Protocol (MCP) adapter plan for assistant-facing
-  ClaimWright checks.
-- Continue DC5 cross-repository conformance and maintain versioned adapters;
-  DC0/DC1 are implemented in ClaimWright and DC2–DC4 have initial adapters in
-  GroundRecall, CiteGeist, Epistemap, Didactopus, SciSiteForge, GenieHive,
-  doclift, and ThreeGate.
+- Implement and test an assistant-facing Model Context Protocol (MCP) adapter
+  against the plan below.
+- Complete the remaining DC1 planner and arbitrary-record validation, and
+  continue DC5 cross-repository conformance with versioned adapters. GroundRecall
+  has an initial decision-challenge adapter and receipt tests; status of other
+  consumers and rollout must be verified in their current repositories.
 
 ## Later Capability
 
@@ -111,7 +137,8 @@ completed review grants permission or proves correctness.
 - Configurable enforcement engine with advisory, soft-gate, and hard-gate modes.
 - Cost and assistant-availability estimator, including parallel work burden.
 - Rust tools for fast local scanning.
-- Integration with GroundRecall, CiteGeist, SciSiteForge, Didactopus, doclift, Epistemap, GenieHive, and llm-learning workflows.
+- Extend and validate integrations with GroundRecall, CiteGeist, SciSiteForge,
+  Didactopus, doclift, Epistemap, GenieHive, and llm-learning workflows.
 - Full private-claim-to-public-artifact reference implementation.
 
 ## MCP Adapter Roadmap
@@ -147,32 +174,38 @@ Design constraints:
 - Integrations with GroundRecall and CiteGeist should exchange reviewed claim,
   citation, and source-support state by stable IDs rather than copying private
   evidence text unnecessarily.
-- GroundRecall institutional federation currently includes IF-06 policy
+
+The following GroundRecall integration notes summarize the dated 2026-07-29
+work-package records in [institutional collaboration](INSTITUTIONAL_COLLABORATION.md).
+They are historical context, not a fresh verification of every current
+GroundRecall runtime or deployment:
+
+- IF-06 recorded policy
   coverage for subscription management, signed incremental exports, verified
   quarantine imports, and acknowledgement before cursor advancement.
-- GroundRecall institutional federation currently includes IF-07 policy
+- IF-07 recorded policy
   coverage for generalized review receipts, quorum and independence evaluation,
   dissent-preserving feedback, and signed feedback bundles.
-- GroundRecall institutional federation currently includes IF-08 policy
+- IF-08 recorded policy
   coverage for orphan stewardship reports, tenancy departure dry-runs, instance
   retirement dry-runs, and custody transfer release-broadening guards.
-- GroundRecall institutional federation currently includes IF-09 policy
+- IF-09 recorded policy
   coverage for release-capped orientation, impact, governance, and stewardship
   views with explicit-basis labels and activity-ranking suppression.
-- GroundRecall institutional federation currently includes IF-10 policy
+- IF-10 recorded policy
   coverage for deterministic signed release packs, license/attribution gates,
   redacted provenance, superseding pack links, and signed withdrawal notices.
-- GroundRecall institutional federation currently includes IF-11 MCP coverage
+- IF-11 recorded MCP coverage
   for prior work, catalog discovery, subscription status, impact reports,
   stewardship/orphan review, and no-write contribution proposal drafts.
-- GroundRecall institutional federation currently includes IF-12 conformance
+- IF-12 recorded conformance
   evidence mapping for group knowledge propagation, silo reduction, duplicate
   effort avoidance, tenancy/host continuity, controlled release/withdrawal, and
   policy-governed assistant surfaces.
-- GroundRecall institutional federation currently includes IF-13 policy-gated
+- IF-13 recorded policy-gated
   Python API helpers for durable institutional record writes and contribution
   transition receipt writes.
-- GroundRecall institutional federation currently includes IF-14 custody-event
+- IF-14 recorded custody-event
   policy preflight before append-only custody-event writes, while explicit
   role/authority validation remains follow-up work.
 

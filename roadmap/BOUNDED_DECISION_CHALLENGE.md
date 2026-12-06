@@ -1,10 +1,21 @@
 # Bounded Decision-Challenge Roadmap
 
-**Status:** draft for cross-repository review  
+**Status:** contract and selected fixture checks implemented; wider runtime and rollout remain in progress
+
 **Policy owner:** ClaimWright  
 **Primary contract consumer:** GroundRecall  
 **Initial downstream consumers:** CiteGeist, Epistemap, Didactopus,
 SciSiteForge, GenieHive, doclift, and ThreeGate
+
+As of this checkout, ClaimWright contains the versioned schema, policy,
+positive/negative fixtures, a cross-repository conformance fixture, and
+hand-written validation of selected fixtures during `claimwright check .`.
+It does not provide a general challenge-planning or arbitrary-record
+validation CLI, enforce replay idempotency across consumers, or demonstrate
+that the proposed rollout has occurred. GroundRecall's current adapter and
+receipt tests provide an initial consumer integration; check each other
+repository's current implementation before asserting its status. The delivery
+packages and rollout below remain targets where not explicitly implemented.
 
 ## Purpose
 
@@ -107,38 +118,11 @@ own authority or convert missing metadata into permission.
 
 ## Proposed Artifact Contract
 
-ClaimWright should add a JSON Schema for
-`claimwright.decision_challenge.v1`. The minimum conceptual shape is:
-
-```yaml
-schema_version: claimwright.decision_challenge.v1
-challenge_id: dc_example
-decision_id: decision_example
-decision_version: 1
-subject_id: agent_or_human_id
-action: publish
-review_level: standard
-trigger_codes: [public_release, difficult_to_reverse]
-decision_summary: Publish the reviewed artifact.
-key_assumptions:
-  - Public export contains only reviewed public-safe records.
-failure_modes:
-  - failure_mode_id: fm_private_path
-    hypothesis: A rendered artifact still exposes a local path.
-    plausibility_basis: The build uses local source manifests.
-    material_consequence: Public metadata leakage.
-    decision_changing: true
-    discriminating_evidence: Scan the staged public tree.
-    cheapest_check: Run the repository public-surface scanner.
-    check_status: completed
-    result_ref: artifact:public-scan.json
-outcome: proceed
-residual_uncertainty:
-  - Scanner coverage is limited to configured patterns.
-stop_reason: one_pass_complete
-review_state: reviewed
-authority: Review evidence only; not an autonomous permission grant.
-```
+ClaimWright provides a [JSON Schema](../schemas/decision-challenge.schema.json)
+for `claimwright.decision_challenge.v1` and a
+[standard-review fixture](../fixtures/decision_challenge/valid-standard.json)
+checked by the repository's substrate command. Use those files for the exact
+field shape; the checker does not currently expose arbitrary-record validation.
 
 The schema should require bounded arrays, stable IDs, an explicit outcome,
 review state, and an authority statement. It should store concise public

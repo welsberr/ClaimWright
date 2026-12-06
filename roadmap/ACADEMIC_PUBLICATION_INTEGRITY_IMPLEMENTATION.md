@@ -1,9 +1,49 @@
 # Academic Publication Integrity Gate: Implementation Plan
 
-Status: implementation-ready  
+Status: partially implemented; further hardening and validation required
+
 Policy authority: `policies/academic_publication.yaml`  
 Review record: `schemas/publication-integrity-review.schema.json`  
-Last reviewed: 2026-07-31
+Status reviewed: 2026-12-05
+
+## Implementation status
+
+This document retains the original work packages and target design. They are
+not a description of every current CLI behavior. The current command reference
+and verification boundaries are in
+[publication gate consumers](../docs/publication-gate-consumers.md).
+
+- **WP-0, substrate:** Partly implemented. It checks required files, markers,
+  and selected fixtures; it is not a general policy engine.
+- **WP-1, validation:** Partial. Rust models and hand-written shape and semantic
+  checks exist. The CLI does not run a general JSON Schema validator or
+  authenticate evidence quality and reviewer authority.
+- **WP-2, artifact binding:** Partial. Hashes and initialized reviews exist;
+  PDFs support exact fresh Poppler extraction comparison. Other non-text
+  extraction is unsupported.
+- **WP-3, evaluation and reporting:** Partial. Human/JSON reports and exit codes
+  exist. An `approved` report state is derived from a passing record, not final
+  publication authorization.
+- **WP-4, similarity import:** Partial. Bound candidate reports and disposition
+  checks exist; broader interoperability and provenance validation remain.
+- **WP-5, local discovery:** Partial. Exact token n-grams and token-set Jaccard
+  candidates exist; reversible source offsets, robust normalization, and the
+  specified performance study remain.
+- **WP-6, destination profiles:** Partial. A strict flat profile covers five
+  optional requirements; it is not a general YAML policy engine or substantive
+  editorial review.
+- **WP-7, integration:** Partial. A CI example and future MCP response fixtures
+  exist; no ClaimWright MCP server is implemented.
+
+In this checkout, output creation refuses existing paths by default;
+`init-review` has an explicit `--force` option that refuses symlinks and known
+input aliases. Fully atomic output contents, concurrency and corpus boundaries,
+resource limits, and confidential-file permissions remain to be evaluated and
+hardened rather than assumed from the requirements below. A review with pending
+initialization markers previously passed; the known pending-evidence and
+similarity-method markers now hard-gate completed records, with an exception
+for documented not-applicable similarity checks. Stronger evidence-state modeling and independent review are
+still needed, not just a placeholder blacklist.
 
 ## 1. Objective
 
@@ -18,7 +58,7 @@ Implement an executable ClaimWright publication gate that:
 5. emits deterministic human-readable and machine-readable findings; and
 6. remains offline and safe for confidential manuscripts by default.
 
-The first production-capable version is an evidence and policy evaluator. It is
+The intended production-capable version is an evidence and policy evaluator. It is
 not a universal plagiarism detector, research-misconduct adjudicator, legal
 review system, or substitute for an accountable human publication decision.
 
@@ -49,15 +89,16 @@ Support:
 
 - UTF-8 plain text;
 - Markdown;
-- extracted text supplied for HTML or PDF artifacts;
+- a supplied PDF text companion checked against a fresh extraction;
 - a JSON publication-integrity review record;
 - zero or more JSON similarity-candidate reports;
 - an optional local comparison corpus;
 - an optional destination-policy profile.
 
-Do not silently scan raw PDF, office, image, archive, or binary files as text.
-If extracted text is not supplied for such an artifact, return a hard gate with
-reason code `publication.artifact_text_unavailable`.
+UTF-8 HTML is currently treated as text including markup. PDF without a verified
+text companion and other non-text formats remain gated; the current PDF reason
+code is `publication.artifact.extracted_text_required`. The CLI does not accept
+an extracted-text companion for HTML or office/image/archive formats.
 
 ### 3.2 MVP outputs
 
@@ -96,34 +137,38 @@ Add:
 claimwright publication init-review \
   --artifact <path> \
   --release-scope <description> \
-  --output <review.json>
+  --output <review.json> \
+  [--extracted-text <path>] [--similarity-report <path>]... [--force]
 
 claimwright publication check \
   --artifact <path> \
   --review <review.json> \
   [--extracted-text <path>] \
   [--similarity-report <path>]... \
-  [--comparison-corpus <directory>] \
   [--destination-policy <path>] \
   [--format human|json] \
   [--output <path>]
 ```
 
-Never overwrite an existing review or report unless the caller supplies an
-explicit `--force` flag. `--force` must not change evaluation results or waive
-findings.
+Generate local candidates separately with `publication similarity generate
+--artifact <text> --comparison-corpus <directory> --output <report.json>`.
+Current `--force` applies only to review initialization. `check --output` and
+`similarity generate --output` refuse existing destinations. `--force` does
+not waive evaluation findings; broader filesystem hardening remains follow-up
+work.
 
 Exit codes:
 
 | Code | Meaning |
 |---|---|
 | `0` | Integrity decision is `pass` |
-| `1` | Decision is `hard_gate` or `deny` |
+| `1` | Decision is `hard_gate` or `deny`, or certain similarity/PDF inputs are rejected |
 | `2` | Invalid arguments, malformed input, or schema failure |
 | `3` | Internal I/O or evaluator failure |
 
-The JSON output must be written even for exit code `1` when the inputs are
-valid. It must not claim a pass if report writing fails.
+For valid inputs, a decision of `hard_gate` or `deny` is rendered before exit
+code `1`. Some input errors exit `1` before a JSON report is produced. Report
+write failures do not return a successful exit.
 
 ## 5. Data Model
 
@@ -218,9 +263,9 @@ The versioned JSON report must contain:
 Do not include secrets, entire matched documents, confidential manuscript
 contents, or unnecessarily long excerpts in the report.
 
-## 6. Rust Architecture
+## 6. Target Rust Architecture
 
-Refactor the current single-file CLI without changing existing behavior:
+The following was the target layout, not the exact implemented module tree:
 
 ```text
 tools/claimwright/src/
@@ -257,7 +302,8 @@ Responsibilities:
 Keep policy evaluation pure where practical: input structs in, report struct
 out. File and terminal operations belong at the edges.
 
-Expected dependencies:
+Originally anticipated dependencies (the actual manifest currently uses
+`serde` and `serde_json`):
 
 - `clap` with derive support;
 - `serde`, `serde_json`, and `serde_yaml`;
@@ -360,7 +406,8 @@ Minimum hard-gate cases:
 - missing similarity method or corpus limitations;
 - material similarity candidate without a disposition;
 - destination profile required but missing;
-- raw PDF/HTML/binary artifact without trusted extracted text;
+- raw PDF or other non-text artifact without supported verified text; UTF-8
+  HTML is currently evaluated as raw text including markup;
 - required AI-use, prior-publication, conflict, funding, consent, or permission
   disclosure absent;
 - detected private material or confidential-source misuse.

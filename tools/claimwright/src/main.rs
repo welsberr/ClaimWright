@@ -103,7 +103,7 @@ fn main() {
                 Ok(()) => println!("Generated similarity candidate report: {o}"),
                 Err(e) => {
                     eprintln!("error: {e}");
-                    process::exit(3)
+                    process::exit(publication::cli::error_exit_code(&e))
                 }
             },
             _ => {

@@ -4,6 +4,7 @@ pub mod destination;
 pub mod evaluator;
 pub mod hash;
 pub mod model;
+pub mod output;
 pub mod report;
 pub mod schema;
 pub mod similarity;

@@ -73,6 +73,58 @@ pub fn evaluate(
                 human_review_required: true,
             });
         }
+        if matches!(
+            c.status,
+            CheckStatus::Pass | CheckStatus::DocumentedNotApplicable
+        ) && c.evidence.iter().any(|value| {
+            value
+                .trim()
+                .eq_ignore_ascii_case("pending integrity review")
+        }) {
+            findings.push(Finding {
+                reason_code: "publication.review.pending_template_evidence".into(),
+                policy_id: record.policy_id.clone(),
+                check_id: c.id.clone(),
+                decision: "hard_gate".into(),
+                severity: "high".into(),
+                message: format!("{} still contains an initialization marker for pending review", c.id),
+                artifact_location: None,
+                evidence_refs: vec![],
+                limitations: vec!["Recognizing initialization markers does not establish that replacement evidence is adequate.".into()],
+                required_actions: vec!["Complete the human review and replace the pending initialization markers.".into()],
+                human_review_required: true,
+            });
+        }
+    }
+    if matches!(record.decision, Decision::Pass)
+        && record
+            .similarity_review
+            .method
+            .trim()
+            .eq_ignore_ascii_case("not yet performed")
+        && !record.checks.iter().any(|c| {
+            c.id == "similarity_and_text_recycling"
+                && matches!(c.status, CheckStatus::DocumentedNotApplicable)
+        })
+    {
+        findings.push(Finding {
+            reason_code: "publication.similarity.pending_template_review".into(),
+            policy_id: record.policy_id.clone(),
+            check_id: "similarity_and_text_recycling".into(),
+            decision: "hard_gate".into(),
+            severity: "high".into(),
+            message: "Similarity review still contains an initialization marker for pending work."
+                .into(),
+            artifact_location: None,
+            evidence_refs: vec![],
+            limitations: vec![
+                "The checker does not verify that a similarity review was performed.".into(),
+            ],
+            required_actions: vec![
+                "Complete and document the similarity review or its justified scope.".into(),
+            ],
+            human_review_required: true,
+        });
     }
     if artifact.sha256 != record.artifact_sha256 {
         findings.push(simple(

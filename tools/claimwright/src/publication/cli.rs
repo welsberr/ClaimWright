@@ -61,12 +61,6 @@ pub fn init_review(args: &[String]) -> Result<String, String> {
     let output = output.ok_or("--output is required")?;
     let artifact = PathBuf::from(&artifact_path);
     let out = PathBuf::from(&output);
-    if out.exists() && !force {
-        return Err(format!(
-            "refusing to overwrite existing review: {} (use --force)",
-            out.display()
-        ));
-    }
     let info = artifact::inspect(&artifact, extracted_text.as_deref())?;
     let policy_path = Path::new("policies/academic_publication.yaml");
     let policy = fs::read(policy_path).map_err(|e| format!("cannot read policy: {e}"))?;
@@ -134,14 +128,20 @@ pub fn init_review(args: &[String]) -> Result<String, String> {
     if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent).map_err(|e| format!("cannot create output directory: {e}"))?;
     }
-    fs::write(
-        &out,
-        format!(
-            "{}\n",
-            to_string_pretty(&record).map_err(|e| e.to_string())?
-        ),
-    )
-    .map_err(|e| format!("cannot write review: {e}"))?;
+    let body = format!(
+        "{}\n",
+        to_string_pretty(&record).map_err(|e| e.to_string())?
+    );
+    if force {
+        let mut inputs: Vec<&Path> = vec![&artifact, policy_path];
+        if let Some(path) = extracted_text.as_deref() {
+            inputs.push(path);
+        }
+        inputs.extend(similarity_reports.iter().map(|p| Path::new(p)));
+        super::output::write_review_force(&out, body.as_bytes(), &inputs)?;
+    } else {
+        super::output::write_new(&out, body.as_bytes(), "review")?;
+    }
     Ok(format!("Initialized publication review: {}", out.display()))
 }
 
@@ -263,7 +263,7 @@ pub fn check_review(args: &[String]) -> Result<(String, i32), String> {
         super::report::human(&result)
     };
     if let Some(path) = output {
-        fs::write(path, &text).map_err(|e| format!("cannot write report: {e}"))?;
+        super::output::write_new(Path::new(&path), text.as_bytes(), "report")?;
     }
     let code = if result.overall_decision == "pass" {
         0
